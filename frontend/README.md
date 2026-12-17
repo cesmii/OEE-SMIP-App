@@ -11,6 +11,18 @@ bun run dev
 
 Visit `http://localhost:3000` and choose **Explore demo**, or configure an i3X 1.0 endpoint and machine mappings. Authentication is held in memory. Browser refresh returns to the connection screen; endpoint/mappings are remembered, credentials are not.
 
+## Servers that block browsers (Timebase 2.0)
+
+Timebase 2.0 answers the browser's CORS preflight for authenticated i3X routes with 401 and no `Access-Control-*` headers, so a browser on another origin can read `/info` but nothing else. The app's own server can forward i3X calls instead, so the browser only talks to the app's origin. Set the target when starting the app (PowerShell shown; `NODE_EXTRA_CA_CERTS` is only needed for a private certificate authority such as Timebase Pulse):
+
+```powershell
+$env:I3X_PROXY_TARGET = "https://localhost:4512/i3x/v1"
+$env:NODE_EXTRA_CA_CERTS = "C:\dev\Timebase\pulse-ca.cer"
+bunx nuxt dev --port 3001
+```
+
+Then use `http://localhost:3001/i3x-proxy` as the API base URL. The bearer token is forwarded unchanged, and requests only ever go to the configured target. The same variables work with `bun run start` and the Docker image. The static GitHub Pages build has no server, so it cannot proxy.
+
 ## Checks
 
 ```sh

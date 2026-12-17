@@ -30,7 +30,7 @@ Current reads are read-only. Subscription lifecycle calls only allocate and clea
 
 The app supports bearer tokens, configurable API-key headers, and anonymous access. i3X does not standardize token issuance; platform SSO/token acquisition remains outside this client. Configure server CORS to allow the app origin and required headers. Plain HTTP is accepted for any host, because plant-network servers often lack TLS, but the app shows a warning and refuses to send credentials over HTTP to anything other than localhost. Use HTTPS whenever authentication is needed. Requests do not follow redirects carrying credentials. No credential is persisted to local/session storage or cookies.
 
-For managed enterprise authentication, insert a separately secured gateway or backend-for-frontend. Do not embed a shared platform secret in frontend assets.
+When a server blocks cross-origin browser calls (Timebase 2.0 rejects the CORS preflight of authenticated routes with 401), set `I3X_PROXY_TARGET` so the app's own server forwards `/i3x-proxy/*` to that one target; see `frontend/README.md`. For managed enterprise authentication, insert a separately secured gateway or backend-for-frontend. Do not embed a shared platform secret in frontend assets.
 
 ## Semantics and portability
 
