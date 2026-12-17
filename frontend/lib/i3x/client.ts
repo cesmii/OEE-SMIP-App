@@ -54,7 +54,7 @@ export function normalizeEndpoint(endpoint: string): string {
     );
   }
   // Plain HTTP is allowed because plant-network servers (e.g. Timebase on
-  // http://historian:4511/i3x) often have no TLS. The login page refuses to
+  // http://historian:4511/i3x/v1) often have no TLS. The login page refuses to
   // send credentials to such endpoints; see isInsecureEndpoint.
   if(url.protocol !== "https:" && url.protocol !== "http:") {
     throw new Error("Use an http:// or https:// API base URL.");
@@ -117,6 +117,11 @@ export class I3xClient {
       try {
         json = await response.json();
       } catch{
+        if(response.headers.get("content-type")?.includes("text/html"))
+          throw new I3xError(
+            "The server returned a web page instead of i3X JSON. Check that the URL ends with the API version path, for example /i3x/v1 on Timebase.",
+            response.status,
+          );
         throw new I3xError(
           `The server returned a non-JSON or interrupted response (${response.status}).`,
           response.status,
@@ -143,7 +148,11 @@ export class I3xClient {
         response.status,
       );
     const data = parsed.data;
-    if(!response.ok || (!data.success && !data.results)) {
+    // 206 is a partial answer (e.g. a sync queue overflow), not a failure.
+    if(
+      !response.ok
+      || (!data.success && !data.results && response.status !== 206)
+    ) {
       throw new I3xError(
         data.responseDetail?.detail
         ?? data.responseDetail?.title
@@ -278,7 +287,8 @@ export class I3xClient {
     const response = await this.bulk(
       "subscriptions/register",
       { clientId, subscriptionId, elementIds, maxDepth: 1 },
-      z.null(),
+      // Servers differ in what they echo per registered item; only success matters.
+      z.unknown(),
     );
     const failure = response.items.find((item) => item.error);
     if(response.partial || failure)
@@ -309,7 +319,8 @@ export class I3xClient {
           updates: z.array(vqtSchema.extend({ elementId: z.string() })),
         }),
       )
-      .parse(response.body.result);
+      // An overflow 206 may carry only a responseDetail; the gap is reported via partial.
+      .parse(response.body.result ?? (response.partial ? [] : undefined));
 
     return { batches, partial: response.partial };
   }

@@ -30,11 +30,19 @@ export class OeeService {
 
   async history(machine: MachineConfig, now = new Date()) {
     const window = reportingWindow(now, machine.timeZone, machine.dayStart);
-    const response = await this.client.history(
-      sourceIds([ machine ]),
-      window.start.toISOString(),
-      now.toISOString(),
-    );
+    const ids = sourceIds([ machine ]);
+    const start = window.start.toISOString();
+    const end = now.toISOString();
+    let response = await this.client.history(ids, start, end);
+    // Servers cap entries per object (Atlas: 10,000) and answer 206 keeping the
+    // earliest. Fetch each object's remainder page by page instead of failing.
+    if(response.partial)
+      response = {
+        items: await Promise.all(
+          ids.map((id) => this.pagedHistory(id, start, end)),
+        ),
+        partial: false,
+      };
     if(response.partial || response.items.some((item) => item.error))
       throw new Error("History is incomplete; the chart has been withheld.");
     const events = response.items
@@ -71,5 +79,36 @@ export class OeeService {
       });
     }
     return { window, points };
+  }
+
+  private async pagedHistory(
+    elementId: string,
+    startTime: string,
+    endTime: string,
+    maxPages = 50,
+  ) {
+    const values: VQT[] = [];
+    let from = startTime;
+    for(let page = 0; page < maxPages; page++) {
+      const response = await this.client.history([ elementId ], from, endTime);
+      const item = response.items[0];
+      if(item.error) return item;
+      const batch = item.value!.values;
+      // Each page opens with the value in force at its start, which is the
+      // last sample of the previous page; skip timestamps already held.
+      const last = values.at(-1);
+      values.push(
+        ...batch.filter(
+          (sample) =>
+            !last || Date.parse(sample.timestamp) > Date.parse(last.timestamp),
+        ),
+      );
+      const next = values.at(-1)?.timestamp;
+      if(!response.partial) return { elementId, value: { values } };
+      if(!next || Date.parse(next) <= Date.parse(from))
+        return { elementId, error: "History paging made no progress" };
+      from = next;
+    }
+    return { elementId, error: `History exceeds ${maxPages} pages` };
   }
 }

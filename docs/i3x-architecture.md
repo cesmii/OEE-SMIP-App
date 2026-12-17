@@ -21,7 +21,7 @@ The service and domain layers have no Vue, Pinia, DOM, or ThinkIQ dependency. Th
 4. Batch `POST /objects/value` requests with `maxDepth: 1`. Bind composition leaves explicitly; do not depend on recursive vendor-specific layouts.
 5. Create and register a subscription, then use `/subscriptions/sync` every five seconds. Acknowledge only after successful consumption. Reconcile with full snapshots every 30 seconds.
 6. On queue overflow, flag the gap and re-read current values and history. On subscription expiry, recreate it. Other subscription failures fall back to visible 15-second snapshot polling.
-7. Fetch current production-day history only when the server advertises it. A historical point is calculated exclusively from samples at or before that point. Invalid snapshots create null chart values.
+7. Fetch current production-day history only when the server advertises it. If a server caps entries per object and answers 206 (Timebase Atlas keeps the earliest 10,000), fetch the rest page by page from the last timestamp received. A historical point is calculated exclusively from samples at or before that point. Invalid snapshots create null chart values.
 8. Close subscriptions when leaving the page. Server TTL remains the fallback for abrupt browser closure.
 
 Current reads are read-only. Subscription lifecycle calls only allocate and clean up temporary monitoring resources. No source values or history are written.

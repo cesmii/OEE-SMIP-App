@@ -146,7 +146,7 @@ async function demo() {
               <v-text-field
                 v-model="endpoint"
                 label="API base URL"
-                placeholder="https://your-server.example/v1 or http://historian:4511/i3x"
+                placeholder="https://your-server.example/v1 or http://historian:4511/i3x/v1"
                 hint="Include the server's API version path."
                 persistent-hint
                 class="mb-3"
