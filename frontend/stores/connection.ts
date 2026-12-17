@@ -3,7 +3,7 @@ import { computed, markRaw, ref, shallowRef } from "vue";
 
 import { I3xClient, normalizeEndpoint } from "../lib/i3x/client";
 import { createDemoFetch, demoConfig } from "../lib/i3x/demo";
-import type { I3xInfo, I3xObject, I3xObjectType } from "../lib/i3x/types";
+import type { I3xObject, I3xObjectType, ServerInfo } from "../lib/i3x/types";
 import type { OeeConfig } from "../lib/oee/config";
 import { configSchema, sourceIds } from "../lib/oee/config";
 
@@ -12,7 +12,7 @@ import { configSchema, sourceIds } from "../lib/oee/config";
 const STORAGE_KEY = "oee.i3x.connection.v1";
 export const useConnectionStore = defineStore("connection", () => {
   const client = shallowRef<I3xClient>();
-  const info = ref<I3xInfo>();
+  const info = ref<ServerInfo>();
   const objects = ref<I3xObject[]>([]);
   const objectTypes = ref<I3xObjectType[]>([]);
   const config = ref<OeeConfig>();
@@ -22,7 +22,7 @@ export const useConnectionStore = defineStore("connection", () => {
 
   async function discover(url: string, headers: Record<string, string> = {}) {
     const next = new I3xClient(url, { headers });
-    const serverInfo = await next.info();
+    const serverInfo = await next.serverInfo();
     const [ serverObjects, serverTypes ] = await Promise.all([
       next.objects(),
       next.objectTypes(),
@@ -75,7 +75,7 @@ export const useConnectionStore = defineStore("connection", () => {
       fetch: createDemoFetch(),
     });
     const [ serverInfo, serverObjects, serverTypes ] = await Promise.all([
-      next.info(),
+      next.serverInfo(),
       next.objects(),
       next.objectTypes(),
     ]);

@@ -1,7 +1,18 @@
 import { z } from "zod";
 
-import type { Fetch, ReadResult, VQT } from "./types";
+import type { Fetch, ReadResult, ServerInfo, VQT } from "./types";
 import { infoSchema, objectSchema, objectTypeSchema, vqtSchema } from "./types";
+
+
+
+const MISSING_ENDPOINT_STATUSES = new Set([ 404, 405, 501 ]);
+const ASSUMED_CAPABILITIES: Omit<ServerInfo, "reported"> = {
+  capabilities: {
+    query: { history: true },
+    update: { current: false, history: false },
+    subscribe: { stream: false },
+  },
+};
 
 
 
@@ -42,11 +53,21 @@ export function normalizeEndpoint(endpoint: string): string {
       "Use an API base URL without credentials, query parameters, or a fragment.",
     );
   }
-  const loopback = [ "localhost", "127.0.0.1", "[::1]" ].includes(url.hostname);
-  if(url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) {
-    throw new Error("Use HTTPS, or HTTP on localhost for development.");
+  // Plain HTTP is allowed because plant-network servers (e.g. Timebase on
+  // http://historian:4511/i3x) often have no TLS. The login page refuses to
+  // send credentials to such endpoints; see isInsecureEndpoint.
+  if(url.protocol !== "https:" && url.protocol !== "http:") {
+    throw new Error("Use an http:// or https:// API base URL.");
   }
   return url.toString().replace(/\/+$/, "");
+}
+
+/** True for plain HTTP to anything other than this computer. */
+export function isInsecureEndpoint(endpoint: string): boolean {
+  const url = new URL(endpoint);
+  const loopback = [ "localhost", "127.0.0.1", "[::1]" ].includes(url.hostname);
+
+  return url.protocol === "http:" && !loopback;
 }
 
 /** i3X 1.0 HTTP boundary. No GraphQL or platform-specific model assumptions. */
@@ -133,7 +154,7 @@ export class I3xClient {
     return { body: data, partial: response.status === 206 };
   }
 
-  private async list<T>(path: string, schema: z.ZodType<T>) {
+  private async list<T>(path: string, schema: z.ZodType<T, z.ZodTypeDef, unknown>) {
     const response = await this.request(path);
     if(response.partial)
       throw new I3xError(
@@ -146,7 +167,7 @@ export class I3xClient {
   private async bulk<T>(
     path: string,
     body: { elementIds: string[]; [key: string]: unknown },
-    schema: z.ZodType<T>,
+    schema: z.ZodType<T, z.ZodTypeDef, unknown>,
   ): Promise<ReadResult<T>> {
     if(body.elementIds.length === 0) return { items: [], partial: false };
     const response = await this.request(path, body);
@@ -179,6 +200,26 @@ export class I3xClient {
 
   async info() {
     return infoSchema.parse((await this.request("info")).body.result);
+  }
+
+  /**
+   * /info when the server has it. Some i3X servers (Timebase Historian 1.3)
+   * do not implement /info; for those, assume a read-only server and let
+   * history and subscriptions prove themselves when first used. A server that
+   * does report an unsupported version is still rejected.
+   */
+  async serverInfo(): Promise<ServerInfo> {
+    try {
+      return { ...(await this.info()), reported: true };
+    } catch(error) {
+      if(
+        error instanceof I3xError
+        && error.status !== undefined
+        && MISSING_ENDPOINT_STATUSES.has(error.status)
+      )
+        return { ...ASSUMED_CAPABILITIES, reported: false };
+      throw error;
+    }
   }
 
   namespaces() {

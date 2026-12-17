@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   I3xClient,
+  isInsecureEndpoint,
   normalizeEndpoint,
   ValueSubscription,
 } from "../lib/i3x/client";
@@ -108,7 +109,6 @@ describe("i3X HTTP contract", () => {
     ).rejects.toThrow();
   });
   it.each([
-    "http://remote.example/v1",
     "https://user:pass@server.example/v1",
     "https://server.example/v1?token=secret",
     "file:///tmp/data",
@@ -119,6 +119,53 @@ describe("i3X HTTP contract", () => {
     expect(normalizeEndpoint("http://localhost:8000/v1/")).toBe(
       "http://localhost:8000/v1",
     ));
+  it("allows plain HTTP on a plant network but marks it insecure", () => {
+    expect(normalizeEndpoint("http://historian:4511/i3x/")).toBe(
+      "http://historian:4511/i3x",
+    );
+    expect(isInsecureEndpoint("http://historian:4511/i3x")).toBe(true);
+    expect(isInsecureEndpoint("http://localhost:4511/i3x")).toBe(false);
+    expect(isInsecureEndpoint("https://server.example/v1")).toBe(false);
+  });
+  it.each([ 404, 405, 501 ])(
+    "assumes read-only capabilities when /info is missing (%i)",
+    async (status) => {
+      const result = await makeClient(async () =>
+        new Response("Not Found", { status })).serverInfo();
+      expect(result).toMatchObject({
+        reported: false,
+        capabilities: { query: { history: true }, subscribe: { stream: false } },
+      });
+      expect(result.specVersion).toBeUndefined();
+    },
+  );
+  it("still rejects a server that reports an unsupported version", async () => {
+    await expect(
+      makeClient(async () =>
+        Response.json({ ...info, specVersion: "2.0" })).serverInfo(),
+    ).rejects.toThrow();
+  });
+  it("does not hide authentication failures behind the /info fallback", async () => {
+    await expect(
+      makeClient(async () =>
+        Response.json(
+          { success: false, responseDetail: { detail: "Expired credential" } },
+          { status: 401 },
+        )).serverInfo(),
+    ).rejects.toMatchObject({ status: 401 });
+  });
+  it("accepts flat tag objects without structure fields", async () => {
+    const client = makeClient(async () =>
+      Response.json({
+        success: true,
+        result: [ { elementId: "Line1:GoodCount", displayName: "GoodCount", typeElementId: "tag" } ],
+      }));
+    expect((await client.objects())[0]).toMatchObject({
+      parentId: null,
+      isComposition: false,
+      isExtended: false,
+    });
+  });
 });
 
 describe("subscription recovery", () => {

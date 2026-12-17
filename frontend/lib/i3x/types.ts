@@ -12,13 +12,18 @@ export const vqtSchema = z
   .passthrough();
 export type VQT = z.infer<typeof vqtSchema>;
 
+// Optional fields default rather than fail: servers such as Timebase Historian
+// expose a flat tag list and omit structure fields a modeled server would send.
 export const objectSchema = z.object({
   elementId: z.string(),
   displayName: z.string(),
   typeElementId: z.string(),
-  parentId: z.string().nullable(),
-  isComposition: z.boolean(),
-  isExtended: z.boolean(),
+  parentId: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? null),
+  isComposition: z.boolean().default(false),
+  isExtended: z.boolean().default(false),
   metadata: z.record(z.unknown()).optional(),
 });
 export type I3xObject = z.infer<typeof objectSchema>;
@@ -26,10 +31,10 @@ export type I3xObject = z.infer<typeof objectSchema>;
 export const objectTypeSchema = z.object({
   elementId: z.string(),
   displayName: z.string(),
-  namespaceUri: z.string(),
-  sourceTypeId: z.string(),
+  namespaceUri: z.string().default(""),
+  sourceTypeId: z.string().optional(),
   version: z.string().nullish(),
-  schema: z.record(z.unknown()),
+  schema: z.record(z.unknown()).default({}),
 });
 export type I3xObjectType = z.infer<typeof objectTypeSchema>;
 
@@ -46,6 +51,15 @@ export const infoSchema = z.object({
   }),
 });
 export type I3xInfo = z.infer<typeof infoSchema>;
+
+/**
+ * What the app knows about a server. `reported` is false when the server has
+ * no /info endpoint and the capabilities below are assumptions.
+ */
+export interface ServerInfo extends Omit<I3xInfo, "specVersion"> {
+  specVersion?: string;
+  reported: boolean;
+}
 
 export interface ItemResult<T> {
   elementId: string;

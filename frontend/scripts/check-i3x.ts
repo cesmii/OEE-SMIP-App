@@ -11,7 +11,7 @@ const token = process.env.I3X_TOKEN;
 const client = new I3xClient(endpoint, {
   headers: token ? { Authorization: `Bearer ${token}` } : {},
 });
-const info = await client.info();
+const info = await client.serverInfo();
 const [ namespaces, types, objects ] = await Promise.all([
   client.namespaces(),
   client.objectTypes(),
@@ -19,7 +19,7 @@ const [ namespaces, types, objects ] = await Promise.all([
 ]);
 console.log(
   JSON.stringify({
-    specVersion: info.specVersion,
+    specVersion: info.specVersion ?? "not reported (no /info)",
     capabilities: info.capabilities,
     namespaces: namespaces.length,
     types: types.length,

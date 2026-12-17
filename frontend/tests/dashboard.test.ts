@@ -128,7 +128,7 @@ describe("connection and page lifecycle", () => {
     connection.apply(
       {
         client,
-        info: await client.info(),
+        info: await client.serverInfo(),
         objects: await client.objects(),
         objectTypes: await client.objectTypes(),
       },
@@ -156,7 +156,7 @@ describe("connection and page lifecycle", () => {
     connection.apply(
       {
         client,
-        info: await client.info(),
+        info: await client.serverInfo(),
         objects: await client.objects(),
         objectTypes: await client.objectTypes(),
       },

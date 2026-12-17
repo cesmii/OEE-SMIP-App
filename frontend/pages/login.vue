@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ZodError } from "zod";
 
+import { isInsecureEndpoint } from "~/lib/i3x/client";
 import { demoConfig } from "~/lib/i3x/demo";
 import { useConnectionStore } from "~/stores/connection";
 
@@ -16,6 +17,13 @@ const mapping = ref(
   JSON.stringify({ version: 1, machines: [ demoConfig.machines[0] ] }, null, 2),
 );
 const loading = ref(false);
+const insecure = computed(() => {
+  try {
+    return isInsecureEndpoint(endpoint.value.trim());
+  } catch{
+    return false;
+  }
+});
 const error = ref("");
 const search = ref("");
 const discovery = shallowRef<Awaited<ReturnType<typeof connection.discover>>>();
@@ -64,6 +72,10 @@ async function discover() {
     const headers: Record<string, string> = {};
     if(auth.value !== "none" && !credential.value.trim())
       throw new Error("Enter a credential or choose anonymous access.");
+    if(auth.value !== "none" && insecure.value)
+      throw new Error(
+        "Credentials are only sent over HTTPS. Use an https:// URL or choose anonymous access.",
+      );
     if(auth.value === "bearer")
       headers.Authorization = `Bearer ${credential.value.trim()}`;
     if(auth.value === "apiKey") {
@@ -134,11 +146,21 @@ async function demo() {
               <v-text-field
                 v-model="endpoint"
                 label="API base URL"
-                placeholder="https://your-server.example/v1"
+                placeholder="https://your-server.example/v1 or http://historian:4511/i3x"
                 hint="Include the server's API version path."
                 persistent-hint
                 class="mb-3"
               />
+              <v-alert
+                v-if="insecure"
+                type="warning"
+                variant="tonal"
+                density="compact"
+                class="mb-3"
+              >
+                Plain HTTP: data travels unencrypted. Fine on a trusted plant
+                network for anonymous access; credentials require HTTPS.
+              </v-alert>
               <v-select
                 v-model="auth"
                 label="Authentication"
@@ -212,12 +234,22 @@ async function demo() {
         {{ discovery.objects.length }} objects</v-card-title
       >
       <v-card-text>
-        <v-chip class="mr-2">i3X {{ discovery.info.specVersion }}</v-chip>
-        <v-chip>{{
-          discovery.info.capabilities.query.history
-            ? "History available"
-            : "Current values only"
-        }}</v-chip>
+        <template v-if="discovery.info.reported">
+          <v-chip class="mr-2">i3X {{ discovery.info.specVersion }}</v-chip>
+          <v-chip>{{
+            discovery.info.capabilities.query.history
+              ? "History available"
+              : "Current values only"
+          }}</v-chip>
+        </template>
+        <template v-else>
+          <v-chip class="mr-2">Version not reported</v-chip>
+          <v-alert type="info" variant="tonal" density="compact" class="mt-3">
+            This server has no /info endpoint, so its i3X version and
+            capabilities are unknown. The dashboard will try history and fall
+            back to polling every 15 seconds for live values.
+          </v-alert>
+        </template>
         <v-text-field
           v-model="search"
           class="mt-4"

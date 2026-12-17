@@ -15,7 +15,7 @@ The service and domain layers have no Vue, Pinia, DOM, or ThinkIQ dependency. Th
 
 ## Data access
 
-1. Validate the endpoint and call `/info`; reject unsupported specification versions.
+1. Validate the endpoint and call `/info`; reject unsupported specification versions. If the server has no `/info` (404/405/501, as with Timebase Historian 1.3), continue with assumed read-only capabilities and label the version "not reported"; history and subscriptions are then tried and fall back visibly if absent.
 2. Discover namespaces, object types (including their JSON Schemas), and objects.
 3. Validate explicit machine bindings against the discovered source object IDs.
 4. Batch `POST /objects/value` requests with `maxDepth: 1`. Bind composition leaves explicitly; do not depend on recursive vendor-specific layouts.
@@ -28,7 +28,7 @@ Current reads are read-only. Subscription lifecycle calls only allocate and clea
 
 ## Authentication and browser deployment
 
-The app supports bearer tokens, configurable API-key headers, and anonymous access. i3X does not standardize token issuance; platform SSO/token acquisition remains outside this client. Configure server CORS to allow the app origin and required headers. HTTP is accepted only for loopback development; use HTTPS otherwise. Requests do not follow redirects carrying credentials. No credential is persisted to local/session storage or cookies.
+The app supports bearer tokens, configurable API-key headers, and anonymous access. i3X does not standardize token issuance; platform SSO/token acquisition remains outside this client. Configure server CORS to allow the app origin and required headers. Plain HTTP is accepted for any host, because plant-network servers often lack TLS, but the app shows a warning and refuses to send credentials over HTTP to anything other than localhost. Use HTTPS whenever authentication is needed. Requests do not follow redirects carrying credentials. No credential is persisted to local/session storage or cookies.
 
 For managed enterprise authentication, insert a separately secured gateway or backend-for-frontend. Do not embed a shared platform secret in frontend assets.
 
