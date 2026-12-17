@@ -17,17 +17,12 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@v1
         with:
-          bun-version: latest
+          bun-version: "1.4.4"
 
       - name: Install Dependencies
         working-directory: frontend
         run: |
           bun install --frozen-lockfile
-
-      - name: Code Generation
-        working-directory: frontend
-        run: |
-          bun predev
 
       - name: Generate Static Site
         working-directory: frontend

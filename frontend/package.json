@@ -1,6 +1,6 @@
 {
-  "name": "smip-oee-dashboard",
-  "version": "0.2.0",
+  "name": "i3x-oee-dashboard",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "contributors": [
@@ -9,8 +9,8 @@
   ],
   "scripts": {
     "build": "nuxt build",
-    "check": "tsc -p . --pretty",
-    "predev": "graphql-codegen",
+    "check": "nuxt typecheck",
+    "test": "vitest run",
     "dev": "nuxt dev",
     "generate": "nuxt generate",
     "lint": "eslint .",
@@ -20,14 +20,10 @@
     "start": "bun run .output/server/index.mjs"
   },
   "dependencies": {
-    "@apollo/client": "^3.10.2",
+    "@js-temporal/polyfill": "^0.5.1",
     "@mdi/font": "^7.4.47",
-    "@vue/apollo-composable": "^4.2.1",
     "apexcharts": "^3.49.1",
     "dayjs": "^1.11.11",
-    "graphql": "^16.8.1",
-    "graphql-tag": "^2.12.6",
-    "jwt-decode": "^4.0.0",
     "nuxt": "^3.11.2",
     "pinia": "^2.3.0",
     "remeda": "^1.61.0",
@@ -37,16 +33,19 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
-    "@graphql-codegen/cli": "^5.0.2",
-    "@graphql-codegen/typed-document-node": "^5.0.6",
     "@nuxt/eslint": "^0.3.10",
     "@nuxtjs/eslint-config-typescript": "^12.1.0",
     "@vite-pwa/nuxt": "^0.8.0",
+    "@vitejs/plugin-vue": "5.0.4",
+    "@vue/test-utils": "2.4.6",
     "eslint": "^8.57.0",
+    "happy-dom": "20.8.4",
     "sass": "^1.77.0",
     "typescript": "^5.4.5",
     "vite-plugin-pwa": "^0.20.0",
     "vite-plugin-vuetify": "^2.0.3",
+    "vitest": "^3.2.0",
+    "vue-tsc": "^2.2.12",
     "vuetify": "^3.6.6"
   }
 }

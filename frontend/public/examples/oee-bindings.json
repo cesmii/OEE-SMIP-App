@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "machines": [
+    {
+      "id": "packaging-line-1",
+      "displayName": "Packaging line 1",
+      "timeZone": "America/Los_Angeles",
+      "dayStart": "06:00",
+      "staleAfterSeconds": 300,
+      "maxSkewSeconds": 60,
+      "mode": "calculated",
+      "inputs": {
+        "plannedProductionSeconds": {
+          "elementId": "REPLACE_WITH_PERIOD_OBJECT_ID",
+          "path": "/plannedProductionSeconds"
+        },
+        "runSeconds": {
+          "elementId": "REPLACE_WITH_PERIOD_OBJECT_ID",
+          "path": "/runSeconds"
+        },
+        "totalCount": {
+          "elementId": "REPLACE_WITH_PERIOD_OBJECT_ID",
+          "path": "/totalCount"
+        },
+        "goodCount": {
+          "elementId": "REPLACE_WITH_PERIOD_OBJECT_ID",
+          "path": "/goodCount"
+        },
+        "idealCycleSeconds": {
+          "elementId": "REPLACE_WITH_PERIOD_OBJECT_ID",
+          "path": "/idealCycleSeconds"
+        },
+        "periodStart": {
+          "elementId": "REPLACE_WITH_PERIOD_OBJECT_ID",
+          "path": "/periodStart"
+        },
+        "periodEnd": {
+          "elementId": "REPLACE_WITH_PERIOD_OBJECT_ID",
+          "path": "/periodEnd"
+        }
+      }
+    }
+  ]
+}

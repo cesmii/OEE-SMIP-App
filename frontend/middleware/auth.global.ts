@@ -1,11 +1,7 @@
-import { useGraphQLUser } from "~/lib/auth";
+import { useConnectionStore } from "~/stores/connection";
 
 
 
-export default defineNuxtRouteMiddleware(async (to) => {
-  const user = useGraphQLUser();
-
-  if(to.path !== "/login" && !user.value) {
-    return navigateTo("/login");
-  }
+export default defineNuxtRouteMiddleware((to) => {
+  if(to.path !== "/login" && !useConnectionStore().connected) return navigateTo("/login");
 });

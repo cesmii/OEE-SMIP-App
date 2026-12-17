@@ -1,3 +1,1 @@
-export * from "./useEquipmentDetailWithOEE";
-export * from "./useEquipmentIds";
-export * from "./useEquipmentWithOEE";
+export { useOeeDashboard } from "./useOeeDashboard";

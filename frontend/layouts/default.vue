@@ -1,63 +1,33 @@
-<template>
-  <v-app>
-    <v-app-bar>
-      <v-app-bar-title>
-        {{route.meta.title}}
-      </v-app-bar-title>
-
-      <v-toolbar-items class="mr-4">
-        <v-switch
-          v-model="theme.global.name.value"
-          icon
-          false-value="light"
-          true-value="dark"
-          class="mr-8"
-        >
-          <template #prepend>
-            <v-icon icon="mdi-weather-sunny"/>
-          </template>
-          <template #append>
-            <v-icon icon="mdi-weather-night"/>
-          </template>
-        </v-switch>
-
-        <div v-if="user" class="d-flex align-center ga-4">
-          <span>
-            <v-icon icon="mdi-account-outline"/>
-            {{ user.user_name }}
-          </span>
-          <v-btn class="h-100" @click="logout">
-            Log Out
-          </v-btn>
-        </div>
-        <v-btn v-else to="/login">
-          Log In
-        </v-btn>
-      </v-toolbar-items>
-    </v-app-bar>
-
-    <v-main>
-      <slot />
-    </v-main>
-  </v-app>
-</template>
-
 <script setup lang="ts">
 import { useTheme } from "vuetify";
 
-import { logoutGraphQL, useGraphQLUser } from "~/lib/auth";
+import { useConnectionStore } from "~/stores/connection";
 
 
 
-const route = useRoute();
+const connection = useConnectionStore();
 const theme = useTheme();
-const user = useGraphQLUser();
-
-
-
-function logout() {
-  logoutGraphQL().then(() => {
-    navigateTo("/login");
-  });
+function disconnect() {
+  connection.disconnect();
+  navigateTo("/login");
 }
 </script>
+
+<template>
+  <v-app>
+    <v-app-bar>
+      <v-app-bar-title><NuxtLink to="/" class="app-title">CESMII · i3X OEE</NuxtLink></v-app-bar-title>
+      <v-chip v-if="connection.demo" color="info" class="mr-2">Demo data</v-chip>
+      <v-btn icon="mdi-theme-light-dark" aria-label="Toggle color theme" @click="theme.global.name.value = theme.global.current.value.dark ? 'light' : 'dark'" />
+      <v-btn to="/login" prepend-icon="mdi-connection">Connection</v-btn>
+      <v-btn v-if="connection.connected" aria-label="Disconnect" icon="mdi-logout" @click="disconnect" />
+    </v-app-bar>
+    <v-main><slot /></v-main>
+  </v-app>
+</template>
+
+<style>
+.app-title { color: inherit; text-decoration: none; }
+.page-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
+.mono { font-family: monospace; overflow-wrap: anywhere; }
+</style>

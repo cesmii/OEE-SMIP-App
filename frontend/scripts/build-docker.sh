@@ -1,3 +1,5 @@
 #!/bin/sh
 
-docker build --tag oee-smip-app:0.2.0 .
+set -eu
+cd "$(dirname "$0")/.."
+docker build --tag "${OEE_IMAGE_TAG:-i3x-oee:0.3.0}" .

@@ -6,21 +6,23 @@
 
     :model-value="progressValue"
     :indeterminate="pending"
-    :color="typeof props.value === 'number' ? getColorState(props.value) : 'grey'"
+    :color="typeof props.value === 'number' && Number.isFinite(props.value) ? getColorState(props.value) : 'grey'"
   >
     <div :class="props.labelClass">
       <h3 class="font-weight-medium">{{ props.label }}</h3>
       <span v-if="pending">...</span>
-      <span v-else-if="typeof props.value === 'number'">{{props.value.toFixed(1)}}%</span>
-      <span v-else-if="typeof props.value === null || props.value === undefined">No Value</span>
-      <span v-else>??</span>
+      <span v-else-if="typeof props.value === 'number' && Number.isFinite(props.value)">{{props.value.toFixed(1)}}%</span>
+      <span v-else>Unavailable</span>
     </div>
   </v-progress-circular>
 </template>
 
 <script setup lang="ts">
 import { clamp } from "remeda";
+import { computed } from "vue";
 import type { VProgressCircular } from "vuetify/components";
+
+import getColorState from "../utils/getColorState";
 
 
 
@@ -42,7 +44,7 @@ const props = withDefaults(defineProps<Props>(), {
 });
 
 const progressValue = computed(
-  () => typeof props.value === "number"
+  () => typeof props.value === "number" && Number.isFinite(props.value)
     ? clamp(props.value, { min: 0, max: 100 })
     : 0,
 );

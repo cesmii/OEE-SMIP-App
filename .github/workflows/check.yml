@@ -1,9 +1,9 @@
 name: Check
 on:
   push:
-    branches: [ "develop" ]
+    branches: [ "main", "develop" ]
   pull_request:
-    branches: [ "develop" ]
+    branches: [ "main", "develop" ]
 
 jobs:
   check:
@@ -19,23 +19,25 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@v1
         with:
-          bun-version: latest
+          bun-version: "1.4.4"
 
       - name: Install Dependencies
         working-directory: frontend
         run: |
           bun install --frozen-lockfile
 
-      - name: Code Generation
-        working-directory: frontend
-        run: |
-          bun predev
-
       - name: Run ESLint
         working-directory: frontend
         run: bun lint
-        continue-on-error: true
 
       - name: TypeScript Check
         working-directory: frontend
         run: bun check
+
+      - name: OEE and i3X Contract Tests
+        working-directory: frontend
+        run: bun run test
+
+      - name: Production Build
+        working-directory: frontend
+        run: bun run build

@@ -1,85 +1,33 @@
-<template>
-  <v-card border="md" class="d-flex flex-row">
-    <v-card-text class="d-flex flex-column justify-space-between align-center">
-      <h2 class="text-h6 text-center">
-        {{ equipment.displayName }}
-      </h2>
-      <metric-progress-circular label="OEE" :value="equipment.oee.summary?.metric?.value"/>
-    </v-card-text>
-
-    <v-card-text class="border-s-md pa-0 d-flex flex-column">
-      <v-card
-        v-for="metric in metrics"
-        :key="metric.label"
-        class="pa-0 flex-grow-1 metric-card"
-        flat
-        tile
-      >
-        <v-sheet class="percent-bg" :color="getColorState(metric.value)" :style="{width: `${metric.progressValue}%`}"/>
-
-        <v-card-title class="text-subtitle-1 d-flex flex-row justify-space-between align-center h-100" >
-          <ContrastLabel class="mr-4" :label="metric.label"/>
-          <ContrastLabel v-if="metric.displayValue !== undefined && metric.displayValue !== null">
-            {{metric.displayValue}}
-          </ContrastLabel>
-          <em v-else-if="metric.displayValue === null">Invalid Value</em>
-          <em v-else>No Value</em>
-        </v-card-title>
-      </v-card>
-    </v-card-text>
-  </v-card>
-</template>
-
 <script setup lang="ts">
-import ContrastLabel from "./contrast-label.vue";
-import type { IEquipmentWithOEE } from "~/lib/equipment";
+import { computed } from "vue";
+
+import MetricProgressCircular from "./metric-progress-circular.vue";
+import type { MachineConfig } from "~/lib/oee/config";
+import type { OeeResult } from "~/lib/oee/engine";
 
 
 
-interface Props {
-  equipment: IEquipmentWithOEE;
-}
-const { equipment } = defineProps<Props>();
-
-// Calculate availability directly based on productive/available time
-const calculatedAvailability = computed(() => {
-  const productiveTime = equipment.oee.availability?.attributes?.find(a => a.relativeName === 'productive_time_today')?.value;
-  const availableTime = equipment.oee.availability?.attributes?.find(a => a.relativeName === 'daily_available_production_time')?.value;
-  
-  // If we have productive time but no available time (or it's zero), return 100%
-  if (productiveTime && (!availableTime || Number(availableTime) === 0)) {
-    return 100;
-  }
-  
-  // If we have both values, calculate the ratio
-  if (productiveTime && availableTime && Number(availableTime) > 0) {
-    const result = (Number(productiveTime) / Number(availableTime)) * 100;
-    return result;
-  }
-  
-  // If all else fails, try to use the metric value
-  return equipment.oee.availability?.metric?.value;
-});
-
+const props = defineProps<{ machine: MachineConfig; result: OeeResult }>();
 const metrics = computed(() => [
-  makePercentMetric("Availability", calculatedAvailability.value),
-  makePercentMetric("Performance", equipment.oee.performance?.metric?.value),
-  makePercentMetric("Quality", equipment.oee.quality?.metric?.value),
+  { label: "Availability", value: props.result.metrics.availability },
+  { label: "Performance", value: props.result.metrics.performance },
+  { label: "Quality", value: props.result.metrics.quality },
 ]);
 </script>
 
-<style lang="scss">
-@use "~/node_modules/vuetify/_styles.scss";
-
-.metric-card:not(:last-child) {
-  @extend .border-b-md;
-}
-
-.percent-bg {
-  position: absolute;
-
-  height: 100%;
-  z-index: -1;
-  opacity: 0.5;
-}
-</style>
+<template>
+  <v-card border="md" :to="{ name: 'equipment-equipmentID', params: { equipmentID: machine.id } }" class="h-100">
+    <v-card-title class="d-flex justify-space-between align-center ga-2">
+      {{ machine.displayName }}
+      <v-chip :color="result.status === 'valid' ? 'success' : result.status === 'invalid' ? 'error' : 'warn'" size="small">{{ result.status }}</v-chip>
+    </v-card-title>
+    <v-card-text>
+      <div class="d-flex align-center justify-space-around ga-4 mb-4">
+        <MetricProgressCircular label="OEE" :value="result.metrics.oee" />
+        <div><div v-for="metric in metrics" :key="metric.label" class="mb-3"><span>{{ metric.label }}</span><strong class="d-block text-h6">{{ metric.value === null ? 'Unavailable' : `${metric.value.toFixed(1)}%` }}</strong></div></div>
+      </div>
+      <p class="text-caption">{{ machine.timeZone }} · production day starts {{ machine.dayStart }}</p>
+      <p class="mt-2">{{ result.issues[0] || 'All required inputs are valid.' }}</p>
+    </v-card-text>
+  </v-card>
+</template>

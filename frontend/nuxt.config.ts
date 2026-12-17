@@ -2,25 +2,22 @@ import vuetify, { transformAssetUrls } from "vite-plugin-vuetify";
 
 
 
-const DESCRIPTION = "CESMII's OEE app provides a glanceable view of a KPI used in many manufacturing environments, and works where ever the OEE Profile is implemented";
+const DESCRIPTION = "Portable OEE dashboard for i3X 1.0 manufacturing information platforms.";
 const THEME_COLOR = "#212121";
 const BACKGROUND_COLOR = "#000000";
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
+  ssr: false,
   devtools: { enabled: true },
   build: {
     transpile: [ "vuetify" ],
-  },
-  generate: {
-    // Generate Equipment Detail pages for a few equipment we know.
-    routes: [ "/equipment/72943", "/equipment/73146", "/equipment/83885", "/equipment/84556" ],
   },
   app: {
     head: {
       charset: "utf-8",
       viewport: "width=device-width, initial-scale=1",
-      title: "CESMII OEE Dashboard",
+      title: "CESMII i3X OEE Dashboard",
       meta: [
         { name: "description", content: DESCRIPTION },
         { name: "theme-color", content: THEME_COLOR },
@@ -43,10 +40,10 @@ export default defineNuxtConfig({
   pwa: {
     registerType: "autoUpdate",
     devOptions: {
-      enabled: true,
+      enabled: false,
     },
     manifest: {
-      name: "CESMII OEE Dashboard",
+      name: "CESMII i3X OEE Dashboard",
       short_name: "OEEApp",
       description: DESCRIPTION,
       theme_color: THEME_COLOR,
