@@ -151,6 +151,65 @@ def cmd_expected(args) -> None:
             )
 
 
+def cmd_verify(args) -> None:
+    """Read today's data back through i3X and compare it with what the simulator meant to write."""
+    import requests
+
+    historian = _historian(args)
+    tz = ZoneInfo(args.tz)
+    now = datetime.now(timezone.utc)
+    start = datetime.combine(datetime.now(tz).date(), datetime.min.time(), tz) - timedelta(days=args.days)
+    url = args.historian.rstrip("/") + "/i3x/v1/objects/history"
+    headers = {"Authorization": f"Bearer {historian.token()}"} if historian.token else {}
+    problems = 0
+    for machine in scenario.MACHINES:
+        # Generate from earlier so start-of-range "baseline" readings (written only at the
+        # very start of a backfill) are not expected here; keep the real readings from start on.
+        intended = [
+            p for p in scenario.points(machine, start - timedelta(days=1), now, args.tz) if p.at >= start
+        ]
+        for tag in scenario.tags(machine).values():
+            element = f"urn:historian:i3x:tag:{args.dataset}:{tag}"
+            response = requests.post(
+                url,
+                json={"elementIds": [element], "startTime": start.isoformat(), "endTime": now.isoformat()},
+                headers=headers,
+                timeout=60,
+            )
+            item = response.json()["results"][0]
+            stored = [
+                v for v in (item.get("result") or {}).get("values", []) if v.get("quality") != "GoodNoData"
+            ]
+            want = [p for p in intended if p.tag == tag]
+            # Live data may lag by one write interval; compare only up to the last stored point.
+            last = max((datetime.fromisoformat(v["timestamp"].replace("Z", "+00:00")) for v in stored), default=start)
+            want = [p for p in want if p.at <= last]
+            got = {
+                datetime.fromisoformat(v["timestamp"].replace("Z", "+00:00")).replace(microsecond=0): v
+                for v in stored
+            }
+            missing, wrong = [], []
+            for p in want:
+                v = got.get(p.at.astimezone(timezone.utc).replace(microsecond=0))
+                expected_value = p.value if p.quality == scenario.GOOD else None
+                if v is None:
+                    missing.append(p)
+                elif v.get("value") != expected_value or (v.get("quality") == "Good") != (p.quality == scenario.GOOD):
+                    wrong.append((p, v))
+            extra = len(stored) - (len(want) - len(missing))
+            status = "OK" if not (missing or wrong) and extra <= 0 else "MISMATCH"
+            problems += status != "OK"
+            print(
+                f"{tag:20} intended {len(want):5}  stored {len(stored):5}  missing {len(missing):4}  "
+                f"different {len(wrong):4}  extra {max(extra, 0):4}  {status}  (HTTP {response.status_code})"
+            )
+            for p in missing[:3]:
+                print(f"    missing  {p.at.astimezone(tz):%m-%d %H:%M:%S.%f}  value {p.value}")
+            for p, v in wrong[:3]:
+                print(f"    differs  {p.at.astimezone(tz):%m-%d %H:%M:%S.%f}  intended {p.value}  stored {v}")
+    print("All stored data matches." if not problems else f"{problems} tag(s) differ from what was written.")
+
+
 def main(argv=None) -> None:
     defaults = {
         "historian": "https://localhost:4512",
@@ -185,6 +244,9 @@ def main(argv=None) -> None:
     expected = add("expected", "Print the OEE the app should show, per machine and day")
     expected.add_argument("--days", type=int, default=7)
     expected.set_defaults(run=cmd_expected)
+    verify = add("verify", "Read data back through i3X and compare with what was written")
+    verify.add_argument("--days", type=int, default=0, help="Also check this many days before today")
+    verify.set_defaults(run=cmd_verify)
     args = parser.parse_args(argv)
     for key, value in defaults.items():
         if not hasattr(args, key):

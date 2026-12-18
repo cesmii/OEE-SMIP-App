@@ -41,6 +41,26 @@ class FakeHistorian:
                     fake.tokens.append(self.rfile.read(int(self.headers["content-length"])).decode())
                     return self._send(200, {"access_token": "t0k", "expires_in": 3600})
                 assert self.headers.get("authorization") == "Bearer t0k"
+                if url.path == "/i3x/v1/objects/history":
+                    body = self._body()
+                    element = body["elementIds"][0]
+                    tag = element.rsplit(":", 1)[1]
+                    dataset = element.split(":")[-2]
+                    series = fake.datasets[dataset]["data"].get(tag, [])
+                    values = [
+                        {
+                            "value": p["v"] if p["q"] == 192 else None,
+                            "quality": "Good" if p["q"] == 192 else "Bad",
+                            "timestamp": p["t"],
+                        }
+                        for p in series
+                        if datetime.fromisoformat(body["startTime"])
+                        <= datetime.fromisoformat(p["t"].replace("Z", "+00:00"))
+                        <= datetime.fromisoformat(body["endTime"])
+                    ]
+                    return self._send(200, {"success": True, "results": [
+                        {"success": True, "elementId": element, "result": {"values": values}}
+                    ]})
                 parts = [unquote(p) for p in url.path.split("/")[3:]]
                 body = self._body()
                 if parts == []:
@@ -128,3 +148,16 @@ def test_live_needs_a_backfill_first(fake):
     fake.datasets["OEEReference"]["data"].clear()
     with pytest.raises(SystemExit, match="Run 'backfill' first"):
         run(fake, "live", "--until", datetime.now(timezone.utc).isoformat())
+
+
+def test_verify_reports_a_match_and_catches_damaged_data(fake, capsys):
+    run(fake, "backfill", "--days", "1")
+    run(fake, "verify")
+    assert "All stored data matches." in capsys.readouterr().out
+    series = fake.datasets["OEEReference"]["data"]["Line1.TotalCount"]
+    series[-1] = {**series[-1], "v": series[-1]["v"] + 5}
+    del series[-2]
+    run(fake, "verify")
+    out = capsys.readouterr().out
+    assert "Line1.TotalCount" in out and "MISMATCH" in out
+    assert "1 tag(s) differ" in out

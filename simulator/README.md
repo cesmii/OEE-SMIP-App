@@ -36,6 +36,7 @@ python -m oee_simulator backfill --days 7     # create the dataset and write 7 d
 python -m oee_simulator live                  # keep writing production as it happens (Ctrl+C to stop)
 python -m oee_simulator mapping --out mapping.json
 python -m oee_simulator expected --days 7     # the OEE the app should show, per machine and day
+python -m oee_simulator verify                # read today back through i3X and compare with what was written
 ```
 
 Paste `mapping.json` into the app's machine mappings, connect to the Historian's i3X API, and compare the dashboard with `expected`.
