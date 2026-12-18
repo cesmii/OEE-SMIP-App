@@ -23,7 +23,7 @@ For a real server, enter its API base URL (including `/v1`), choose authenticati
 
 ## Scope
 
-This implementation supports calculated OEE from **period aggregate inputs**, or explicit precomputed A/P/Q/OEE values. The calculation service is framework-independent TypeScript, currently hosted by the browser. It does not deploy a continuously running calculation daemon, ingest PLC events, infer schedules, or write results back to a server. Those concerns have separate architectural boundaries.
+This implementation calculates OEE in three ways: from **period aggregate inputs**, from explicit precomputed A/P/Q/OEE values, or (signals mode) from **raw machine-state and count history** with shift schedules configured in the app. The calculation service is framework-independent TypeScript, currently hosted by the browser. It does not deploy a continuously running calculation daemon or write results back to a server. See `docs/oee-data-contract.md`.
 
 The `smip/` export and OPC UA NodeSet remain as historical modeling references; the running app does not load them. The binding format is an application contract, not a claim that i3X defines a standard OEE model.
 
@@ -36,5 +36,7 @@ bun run check
 bun run lint
 bun run build
 ```
+
+`simulator/` is an independent reference machine simulator that writes known production (including the reference scenario: A 87.50 %, P 95.24 %, Q 95.00 %, OEE 79.17 %) into a Timebase Historian, for end-to-end tests through i3X. See `simulator/README.md`.
 
 Tests cover equations, invalid and missing inputs, source freshness, production-day/DST boundaries, partial API failures, subscription acknowledgements and overflow, historical snapshots, and equivalent results from differently shaped i3X data. Production interoperability still needs verification against the intended servers and their actual OEE models.
