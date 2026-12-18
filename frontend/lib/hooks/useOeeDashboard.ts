@@ -4,8 +4,10 @@ import { useConnectionStore } from "../../stores/connection";
 import { I3xError, ValueSubscription } from "../i3x/client";
 import type { VQT } from "../i3x/types";
 import { sourceIds } from "../oee/config";
+import type { OeeResult } from "../oee/engine";
 import { evaluateOee } from "../oee/engine";
 import { OeeService } from "../oee/service";
+import { reportingWindow } from "../oee/time";
 
 
 
@@ -27,10 +29,21 @@ export function useOeeDashboard(machineId?: string) {
         (machine) => !machineId || machine.id === machineId,
       ) ?? [],
   );
+  // Signals-mode machines are calculated from history on each full refresh.
+  const signalResults = shallowRef(new Map<string, OeeResult>());
+  const pendingSignals = (): OeeResult => ({
+    metrics: { availability: null, performance: null, quality: null, oee: null },
+    status: "incomplete",
+    issues: [ "Reading signal history" ],
+    inputs: {},
+  });
   const equipment = computed(() =>
     machines.value.map((machine) => ({
       machine,
-      result: evaluateOee(machine, values.value, now.value),
+      result:
+        machine.mode === "signals"
+          ? signalResults.value.get(machine.id) ?? pendingSignals()
+          : evaluateOee(machine, values.value, now.value),
     })));
   let disposed = false;
   let busy = false;
@@ -50,6 +63,8 @@ export function useOeeDashboard(machineId?: string) {
       if(disposed) return;
       values.value = snapshot.values;
       readErrors.value = snapshot.errors;
+      await refreshSignals();
+      if(disposed) return;
       error.value = "";
       now.value = new Date();
       lastFullRead = Date.now();
@@ -65,6 +80,37 @@ export function useOeeDashboard(machineId?: string) {
     }
   }
 
+  async function refreshSignals() {
+    const signalMachines = machines.value.filter((machine) => machine.mode === "signals");
+    if(!signalMachines.length) return;
+    const at = new Date();
+    const next = new Map<string, OeeResult>();
+    await Promise.all(
+      signalMachines.map(async (machine) => {
+        if(!connection.info?.capabilities.query.history) {
+          next.set(machine.id, {
+            ...pendingSignals(),
+            issues: [ "Signals mode needs a server that keeps history" ],
+          });
+          return;
+        }
+        const day = reportingWindow(at, machine.timeZone, machine.dayStart);
+        try {
+          next.set(
+            machine.id,
+            await service.signalWindow(machine, { start: day.start.getTime(), end: at.getTime() }),
+          );
+        } catch(err) {
+          next.set(machine.id, {
+            ...pendingSignals(),
+            issues: [ err instanceof Error ? err.message : "Could not read signal history" ],
+          });
+        }
+      }),
+    );
+    signalResults.value = next;
+  }
+
   async function refreshHistory() {
     if(!service || !machineId || disposed || historyBusy) return;
     if(!connection.info?.capabilities.query.history) {
@@ -73,6 +119,10 @@ export function useOeeDashboard(machineId?: string) {
     }
     const machine = machines.value[0];
     if(!machine) return;
+    if(machine.mode === "signals") {
+      historyError.value = "The trend chart for signals-mode machines is not built yet.";
+      return;
+    }
     historyBusy = true;
     historyLoading.value = true;
     try {

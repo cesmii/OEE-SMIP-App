@@ -1,6 +1,8 @@
 import type { MachineConfig } from "./config";
-import { sourceIds } from "./config";
-import { evaluateOee } from "./engine";
+import { signalIds, sourceIds } from "./config";
+import type { OeeResult } from "./engine";
+import { evaluateOee, evaluateSignals } from "./engine";
+import type { TimeWindow } from "./signals";
 import { reportingWindow } from "./time";
 import type { I3xClient } from "../i3x/client";
 import type { VQT } from "../i3x/types";
@@ -79,6 +81,34 @@ export class OeeService {
       });
     }
     return { window, points };
+  }
+
+  /**
+   * Signals mode: read each mapped signal's history from (start - lookback)
+   * to end, so the state and counter values in force at the window start are
+   * known, then calculate OEE for the window.
+   */
+  async signalWindow(machine: MachineConfig, window: TimeWindow): Promise<OeeResult> {
+    const ids = [ ...new Set(signalIds(machine)) ];
+    const lookback = (machine.signals?.lookbackSeconds ?? 86400) * 1000;
+    const from = new Date(window.start - lookback).toISOString();
+    const to = new Date(window.end).toISOString();
+    let response = await this.client.history(ids, from, to);
+    if(response.partial)
+      response = {
+        items: await Promise.all(ids.map((id) => this.pagedHistory(id, from, to))),
+        partial: false,
+      };
+    const failed = response.items.filter((item) => item.error);
+    if(failed.length)
+      throw new Error(
+        `Signal history could not be read: ${failed.map((item) => `${item.elementId}: ${item.error}`).join("; ")}`,
+      );
+    return evaluateSignals(
+      machine,
+      new Map(response.items.map((item) => [ item.elementId, item.value!.values ])),
+      window,
+    );
   }
 
   private async pagedHistory(

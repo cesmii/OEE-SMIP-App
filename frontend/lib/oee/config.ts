@@ -35,6 +35,70 @@ const bindingSchema = z
   .strict();
 export type Binding = z.infer<typeof bindingSchema>;
 
+const pointerSchema = z
+  .string()
+  .refine(
+    (value) => value === "" || value.startsWith("/"),
+    "Use an empty path or a JSON Pointer starting with /",
+  );
+const stateValueSchema = z.union([ z.string(), z.number(), z.boolean() ]);
+const localTimeSchema = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
+
+/** A machine-state tag and which of its values mean running or a planned stop. */
+const stateSignalSchema = z
+  .object({
+    elementId: z.string().min(1),
+    path: pointerSchema.default(""),
+    runningValues: z.array(stateValueSchema).min(1),
+    // Planned stops (breaks, planned maintenance) are excluded from planned time.
+    plannedStopValues: z.array(stateValueSchema).default([]),
+  })
+  .strict();
+export type StateSignal = z.infer<typeof stateSignalSchema>;
+
+/**
+ * A production count tag and how its values accumulate:
+ * counter = cumulative, may reset; events = one sample per produced amount;
+ * total = count since the period start, reset each period.
+ */
+const countSignalSchema = z
+  .object({
+    elementId: z.string().min(1),
+    path: pointerSchema.default(""),
+    kind: z.enum([ "counter", "events", "total" ]),
+  })
+  .strict();
+export type CountSignal = z.infer<typeof countSignalSchema>;
+
+/** Planned production hours in machine time; an end at or before the start runs overnight. */
+const shiftSchema = z
+  .object({ start: localTimeSchema, end: localTimeSchema })
+  .strict();
+export type ShiftConfig = z.infer<typeof shiftSchema>;
+
+const signalsSchema = z
+  .object({
+    state: stateSignalSchema,
+    totalCount: countSignalSchema,
+    goodCount: countSignalSchema.optional(),
+    rejectCount: countSignalSchema.optional(),
+    // Configured in the app: ideal cycle time is usually product data, not a tag.
+    idealCycleSeconds: z.number().positive(),
+    // No shifts means the whole window is planned production time.
+    shifts: z.array(shiftSchema).max(12)
+      .default([]),
+    // How far before a window to look for the state and counter values in force at its start.
+    lookbackSeconds: z.number().positive()
+      .max(7 * 86400)
+      .default(86400),
+  })
+  .strict()
+  .refine(
+    (signals) => (signals.goodCount === undefined) !== (signals.rejectCount === undefined),
+    "Map exactly one of goodCount or rejectCount",
+  );
+export type SignalsConfig = z.infer<typeof signalsSchema>;
+
 export const machineSchema = z
   .object({
     id: z.string().min(1),
@@ -54,7 +118,7 @@ export const machineSchema = z
     maxSkewSeconds: z.number().nonnegative()
       .max(3600)
       .default(60),
-    mode: z.enum([ "calculated", "precomputed" ]),
+    mode: z.enum([ "calculated", "precomputed", "signals" ]),
     percentScale: z.enum([ "percent", "ratio" ]).default("percent"),
     inputs: z
       .object(
@@ -62,7 +126,9 @@ export const machineSchema = z
           inputKeys.map((key) => [ key, bindingSchema.optional() ]),
         ) as Record<InputKey, z.ZodOptional<typeof bindingSchema>>,
       )
-      .strict(),
+      .strict()
+      .default({}),
+    signals: signalsSchema.optional(),
     metrics: z
       .object(
         Object.fromEntries(
@@ -74,6 +140,21 @@ export const machineSchema = z
   })
   .strict()
   .superRefine((machine, ctx) => {
+    if(machine.mode === "signals") {
+      if(!machine.signals)
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [ "signals" ],
+          message: "Signals mode needs a signals mapping",
+        });
+      return;
+    }
+    if(machine.signals)
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [ "signals" ],
+        message: "A signals mapping is only used in signals mode",
+      });
     const requiredInputs: InputKey[]
       = machine.mode === "calculated"
         ? [ ...inputKeys ]
@@ -138,6 +219,7 @@ export const configSchema = z
 export type OeeConfig = z.infer<typeof configSchema>;
 
 export function bindingsFor(machine: MachineConfig) {
+  if(machine.mode === "signals") return [];
   return [
     ...Object.entries(machine.inputs).filter(
       ([ key ]) =>
@@ -152,10 +234,24 @@ export function bindingsFor(machine: MachineConfig) {
 export function sourceIds(machines: MachineConfig[]) {
   return [
     ...new Set(
-      machines.flatMap((machine) =>
-        bindingsFor(machine).map(([ , binding ]) => binding.elementId)),
+      machines.flatMap((machine) => [
+        ...bindingsFor(machine).map(([ , binding ]) => binding.elementId),
+        ...signalIds(machine),
+      ]),
     ),
   ];
+}
+
+/** Element IDs a signals-mode machine reads. */
+export function signalIds(machine: MachineConfig) {
+  const signals = machine.signals;
+  if(machine.mode !== "signals" || !signals) return [];
+  return [
+    signals.state.elementId,
+    signals.totalCount.elementId,
+    signals.goodCount?.elementId,
+    signals.rejectCount?.elementId,
+  ].filter((elementId): elementId is string => elementId !== undefined);
 }
 
 export function readPointer(value: unknown, pointer: string): unknown {
