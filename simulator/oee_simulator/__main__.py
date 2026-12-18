@@ -193,6 +193,20 @@ def cmd_verify(args) -> None:
             # Live data may lag by one write interval; compare only up to the last stored point.
             last = max((datetime.fromisoformat(v["timestamp"].replace("Z", "+00:00")) for v in stored), default=start)
             want = [p for p in want if p.at <= last]
+            # The Historian skips a reading that repeats the previous value (compression),
+            # e.g. a machine already idle at midnight. That is expected, not lost data.
+            full = [p for p in scenario.points(machine, start - timedelta(days=1), now, args.tz) if p.tag == tag]
+            previous = {}
+            for before, after in zip(full, full[1:]):
+                previous[after.at] = before
+            want = [
+                p for p in want
+                if not (
+                    p.at in previous
+                    and previous[p.at].value == p.value
+                    and previous[p.at].quality == p.quality
+                )
+            ]
             got = {
                 datetime.fromisoformat(v["timestamp"].replace("Z", "+00:00")).replace(microsecond=0): v
                 for v in stored

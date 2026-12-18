@@ -78,6 +78,10 @@ class FakeHistorian:
                     for tag, points in body.items():
                         series = dataset["data"].setdefault(tag, [])
                         for point in points:
+                            # Like Timebase, skip a reading that repeats the previous value.
+                            if series and point["v"] == series[-1]["v"] and point["q"] == series[-1]["q"]:
+                                accepted += 1
+                                continue
                             # Timebase flags anything behind the newest stored point as late (193).
                             if series and point["t"] <= series[-1]["t"]:
                                 fake.late += 1
