@@ -103,18 +103,25 @@ class Historian:
         return newest
 
     def write(self, name: str, points: list[Point], batch: int = 2000) -> int:
-        """Write points in time order; fail loudly if the Historian drops any."""
+        """Write points in time order; fail loudly if the Historian drops any.
+
+        Each request carries one tag only. Requests that mixed many tags, several
+        sharing exact timestamps, lost some readings while reporting them as accepted;
+        one tag per request did not.
+        """
+        by_tag: dict[str, list[Point]] = {}
+        for point in points:
+            by_tag.setdefault(point.tag, []).append(point)
         written = 0
-        for i in range(0, len(points), batch):
-            chunk = points[i : i + batch]
-            body: dict[str, list[dict]] = {}
-            for point in chunk:
-                body.setdefault(point.tag, []).append(
-                    {"t": _iso(point.at), "v": point.value, "q": point.quality}
-                )
-            result = self._request("POST", f"/{quote(name)}/data", json=body) or {}
-            dropped = result.get("r", {})
-            if any(dropped.get(key) for key in ("cs", "pp", "lda")):
-                raise HistorianError(f"The Historian dropped points: {dropped}. Use a fresh dataset (--reset).")
-            written += result.get("a", len(chunk))
+        for tag, series in by_tag.items():
+            for i in range(0, len(series), batch):
+                chunk = series[i : i + batch]
+                body = {tag: [{"t": _iso(p.at), "v": p.value, "q": p.quality} for p in chunk]}
+                result = self._request("POST", f"/{quote(name)}/data", json=body) or {}
+                dropped = result.get("r", {})
+                if any(dropped.get(key) for key in ("cs", "pp", "lda")):
+                    raise HistorianError(
+                        f"The Historian dropped points for {tag}: {dropped}. Use a fresh dataset (--reset)."
+                    )
+                written += result.get("a", len(chunk))
         return written

@@ -16,6 +16,7 @@ class FakeHistorian:
         self.datasets: dict[str, dict] = {}
         self.late = 0
         self.tokens: list[str] = []
+        self.tags_per_write: list[int] = []
 
     def handler(self):
         fake = self
@@ -72,6 +73,7 @@ class FakeHistorian:
                         dataset["tags"][tag["n"]] = tag
                     return self._send(200, {})
                 if parts[1:] == ["data"]:
+                    fake.tags_per_write.append(len(body))
                     accepted = 0
                     for tag, points in body.items():
                         series = dataset["data"].setdefault(tag, [])
@@ -132,6 +134,7 @@ def test_backfill_then_live_writes_every_tag_in_order_with_no_late_points(fake):
     run(fake, "live", "--until", later)
     assert sum(len(series) for series in data.values()) > before
     assert fake.late == 0
+    assert set(fake.tags_per_write) == {1}
     for series in data.values():
         stamps = [point["t"] for point in series]
         assert stamps == sorted(stamps) and len(stamps) == len(set(stamps))
