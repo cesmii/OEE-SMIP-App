@@ -47,6 +47,8 @@ Paste `mapping.json` into the app's machine mappings, connect to the Historian's
 
 Timebase stores a point older than a tag's newest stored point as late data, with quality 193, and its i3X API reports any quality other than 192 as Bad. The app treats Bad readings as unknown. So the simulator writes every tag strictly in time order into its own dataset, and `backfill` refuses to write into an existing dataset. `backfill --reset` deletes the `OEEReference` dataset and everything in it, then starts again.
 
+Tag types are `System.Int32` (state) and `System.Int64` (counters). Do not use `System.Integer`: Timebase's REST docs show it in an example, but it is not a real type name, and tags declared with it store values inconsistently and lose readings.
+
 ## Options
 
 `--historian` (default `https://localhost:4512`), `--pulse` (default `https://localhost:4542`), `--client-id` (default `OEE Simulator`; pass an empty value to send no token), `--dataset` (default `OEEReference`), `--tz` (default `America/Phoenix`; must match the app mapping, which `mapping` writes with the same value).

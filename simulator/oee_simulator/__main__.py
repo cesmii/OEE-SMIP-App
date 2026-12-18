@@ -45,21 +45,23 @@ def _tag_definitions() -> list[dict]:
                 "d": f"{machine.display_name} machine state",
                 "u": {str(code): label for code, label in scenario.STATES.items()},
                 "fl": {**fields, "Measure": "State"},
-                "t": "System.Integer",
+                # A real .NET type name. Timebase accepts "System.Integer" (used in its REST
+                # docs example) but then stores values inconsistently and drops readings.
+                "t": "System.Int32",
             },
             {
                 "n": names["total"],
                 "d": f"{machine.display_name} total parts (cumulative counter)",
                 "u": {"1": "parts"},
                 "fl": {**fields, "Measure": "TotalCount"},
-                "t": "System.Integer",
+                "t": "System.Int64",
             },
             {
                 "n": names["rejects"],
                 "d": f"{machine.display_name} rejected parts (cumulative counter)",
                 "u": {"1": "parts"},
                 "fl": {**fields, "Measure": "RejectCount"},
-                "t": "System.Integer",
+                "t": "System.Int64",
             },
         ]
     return definitions
@@ -181,6 +183,13 @@ def cmd_verify(args) -> None:
                 v for v in (item.get("result") or {}).get("values", []) if v.get("quality") != "GoodNoData"
             ]
             want = [p for p in intended if p.tag == tag]
+            # i3X history opens with the value in force at the start time, stamped at the
+            # start time; that boundary row is not a stored reading unless one exists there.
+            if not any(p.at == start for p in want):
+                stored = [
+                    v for v in stored
+                    if datetime.fromisoformat(v["timestamp"].replace("Z", "+00:00")) != start
+                ]
             # Live data may lag by one write interval; compare only up to the last stored point.
             last = max((datetime.fromisoformat(v["timestamp"].replace("Z", "+00:00")) for v in stored), default=start)
             want = [p for p in want if p.at <= last]

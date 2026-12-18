@@ -123,6 +123,8 @@ def test_backfill_then_live_writes_every_tag_in_order_with_no_late_points(fake):
     data = fake.datasets["OEEReference"]["data"]
     assert set(data) == {f"Line{i}.{t}" for i in (1, 2, 3) for t in ("State", "TotalCount", "RejectCount")}
     assert fake.datasets["OEEReference"]["tags"]["Line1.State"]["u"]["20"] == "Running"
+    types = {tag["n"]: tag["t"] for tag in fake.datasets["OEEReference"]["tags"].values()}
+    assert types["Line1.State"] == "System.Int32" and types["Line2.TotalCount"] == "System.Int64"
     assert "client_id=OEE+Simulator" in fake.tokens[0] and "client_secret=s3cret" in fake.tokens[0]
     before = sum(len(series) for series in data.values())
 
